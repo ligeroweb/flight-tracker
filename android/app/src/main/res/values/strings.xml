@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AeroTrack</string>
+    <string name="title_activity_main">AeroTrack</string>
+    <string name="package_name">com.ohmstek.aerotrack</string>
+    <string name="custom_url_scheme">com.ohmstek.aerotrack</string>
+</resources>

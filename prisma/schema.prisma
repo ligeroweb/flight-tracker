@@ -1,0 +1,49 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Subscription {
+  id        String   @id @default(cuid())
+  flightId  String
+  email     String?
+  phone     String?
+  createdAt DateTime @default(now())
+}
+
+model User {
+  id          String   @id @default(uuid())
+  email       String?  @unique
+  name        String?
+  image       String?
+  isAnonymous Boolean  @default(false)
+  deviceId    String?  @unique // For physical device identifiers
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  accounts Account[]
+}
+
+// OAuth Account linking for users (Google, Facebook, etc.)
+model Account {
+  id                String @id @default(uuid())
+  userId            String
+  provider          String // e.g., "google", "facebook"
+  providerAccountId String // Unique ID from the provider
+
+  // Optional OAuth details depending on needs
+  access_token  String?
+  refresh_token String?
+  expires_at    Int?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // One provider account cannot be linked to multiple users
+  @@unique([provider, providerAccountId])
+  // Enhance query performance for linking
+  @@index([userId])
+}
