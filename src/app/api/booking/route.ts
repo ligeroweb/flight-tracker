@@ -11,8 +11,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Missing required parameters' }, { status: 400 });
     }
 
-    // Default to today's date if date is not provided
-    const flightDate = date || new Date().toISOString().split('T')[0];
+    // Default to today's date if date is not provided or is invalid
+    const flightDate = (typeof date === 'string' && date.includes('-')) 
+      ? date 
+      : new Date().toISOString().split('T')[0];
 
     // Generate unique OT tracking ID
     const trackingId = `OT-${randomUUID()}`;

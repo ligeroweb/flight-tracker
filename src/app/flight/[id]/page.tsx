@@ -61,8 +61,8 @@ export default function FlightStatusPage() {
           }
 
           // Fetch Wikipedia intro for the city based on timezone or airport
-          if (flight.arrival?.timezone) {
-            const cityName = flight.arrival.timezone.split('/').pop().replace('_', ' ');
+          if (flight.arrival?.timezone && typeof flight.arrival.timezone === 'string') {
+            const cityName = flight.arrival.timezone.split('/').pop()?.replace('_', ' ') || '';
             fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${cityName}`)
               .then(wRes => wRes.json())
               .then(wData => setWikiData(wData))
