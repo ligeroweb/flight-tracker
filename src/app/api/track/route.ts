@@ -14,7 +14,11 @@ export async function POST(request: Request) {
     };
     
     const logFilePath = path.join(process.cwd(), 'tracking-logs.json');
-    await fs.appendFile(logFilePath, JSON.stringify(logEntry) + '\n');
+    try {
+      await fs.appendFile(logFilePath, JSON.stringify(logEntry) + '\n');
+    } catch (fsError) {
+      console.warn('Failed to write tracking-logs.json on read-only system:', logEntry);
+    }
 
     return NextResponse.json({ status: 'success' });
   } catch (error) {
