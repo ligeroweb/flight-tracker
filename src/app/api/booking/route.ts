@@ -1,7 +1,4 @@
 import { NextResponse } from 'next/server';
-import { randomUUID } from 'crypto';
-import fs from 'fs/promises';
-import path from 'path';
 
 export async function POST(request: Request) {
   try {
@@ -16,26 +13,18 @@ export async function POST(request: Request) {
       ? date 
       : new Date().toISOString().split('T')[0];
 
-    // Generate unique OT tracking ID
-    const trackingId = `OT-${randomUUID()}`;
+    // Generate unique OT tracking ID using native Web Crypto API
+    const trackingId = `OT-${crypto.randomUUID()}`;
 
-    // Log to billing-logs.json (Wrap in try-catch to avoid crashing on read-only systems like Vercel)
+    // Log tracking data to server console (Vercel logs)
     const logEntry = {
       trackingId,
       timestamp: new Date().toISOString(),
       search: { origin, destination, date: flightDate },
     };
-    
-    try {
-      const logFilePath = path.join(process.cwd(), 'billing-logs.json');
-      await fs.appendFile(logFilePath, JSON.stringify(logEntry) + '\n');
-    } catch (fsError) {
-      console.warn('Failed to write to local billing-logs.json (Running on read-only system like Vercel). Using console.log instead:', logEntry);
-    }
+    console.log('[BOOKING LOG]', JSON.stringify(logEntry));
 
     // Simulate RapidAPI payload structure
-    // In a true RapidAPI integration, you would use axios/fetch here with your x-rapidapi-key
-    // and pass the trackingId in the headers or payload as required by the specific API.
     const [year, month, day] = flightDate.split('-');
     const expediaDate = `${month}/${day}/${year}`;
     
