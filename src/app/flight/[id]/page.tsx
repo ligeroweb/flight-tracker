@@ -262,7 +262,7 @@ export default function FlightStatusPage() {
           </div>
         </div>
 
-        <AdBanner dataAdSlot="1122334455" />
+        <AdBanner dataAdSlot="3899993468" />
 
         {/* Destination Insights Section */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

@@ -83,7 +83,7 @@ function RouteSearchContent() {
           </div>
         </div>
 
-        <AdBanner dataAdSlot="0987654321" />
+        <AdBanner dataAdSlot="3899993468" />
 
         <div className="space-y-4 mt-6">
           {flights.map((flight, idx) => (

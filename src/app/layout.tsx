@@ -31,7 +31,7 @@ export default function RootLayout({
         {/* Replace ca-pub-XXXXXXXXXXXXXXXX with your real Publisher ID */}
         <Script
           async
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX"
+          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3647083662388108"
           crossOrigin="anonymous"
           strategy="afterInteractive"
         />

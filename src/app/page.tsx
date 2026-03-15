@@ -177,7 +177,7 @@ export default function Home() {
         </div>
 
         <div className="mt-8">
-          <AdBanner dataAdSlot="1234567890" />
+          <AdBanner dataAdSlot="3899993468" />
         </div>
       </div>
     </div>
