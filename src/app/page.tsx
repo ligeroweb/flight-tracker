@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Search, MapPin, Plane } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTracking } from "@/hooks/useTracking";
+import AdBanner from "@/components/AdBanner";
 
 // Popular cities and airports for the autocomplete suggestions
 const POPULAR_LOCATIONS = [
@@ -173,6 +174,10 @@ export default function Home() {
               </button>
             </form>
           </div>
+        </div>
+
+        <div className="mt-8">
+          <AdBanner dataAdSlot="1234567890" />
         </div>
       </div>
     </div>

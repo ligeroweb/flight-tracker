@@ -4,6 +4,7 @@ import { useEffect, useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Plane, ArrowRight, Map, ExternalLink, Globe } from "lucide-react";
 import { useTracking } from "@/hooks/useTracking";
+import AdBanner from "@/components/AdBanner";
 
 function RouteSearchContent() {
   const searchParams = useSearchParams();
@@ -82,7 +83,9 @@ function RouteSearchContent() {
           </div>
         </div>
 
-        <div className="space-y-4">
+        <AdBanner dataAdSlot="0987654321" />
+
+        <div className="space-y-4 mt-6">
           {flights.map((flight, idx) => (
             <div 
               key={idx} 

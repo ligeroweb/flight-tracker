@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { Plane, MapPin, Share2, Bell, Clock, CloudRain, Sun, Compass, Navigation } from "lucide-react";
 import { format } from "date-fns";
 import { useTracking } from "@/hooks/useTracking";
+import AdBanner from "@/components/AdBanner";
 
 export default function FlightStatusPage() {
   const params = useParams();
@@ -260,6 +261,8 @@ export default function FlightStatusPage() {
             </div>
           </div>
         </div>
+
+        <AdBanner dataAdSlot="1122334455" />
 
         {/* Destination Insights Section */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
