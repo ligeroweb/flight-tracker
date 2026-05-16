@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 interface AdBannerProps {
   dataAdSlot: string;
@@ -13,13 +13,20 @@ export default function AdBanner({
   dataAdFormat = "auto",
   dataFullWidthResponsive = true,
 }: AdBannerProps) {
+  const effectRan = useRef(false);
+
   useEffect(() => {
-    try {
-      // @ts-ignore
-      (window.adsbygoogle = window.adsbygoogle || []).push({});
-    } catch (err) {
-      console.error("AdSense Error:", err);
+    if (effectRan.current === false) {
+      try {
+        // @ts-ignore
+        (window.adsbygoogle = window.adsbygoogle || []).push({});
+      } catch (err) {
+        console.error("AdSense Error:", err);
+      }
     }
+    return () => {
+      effectRan.current = true;
+    };
   }, []);
 
   return (

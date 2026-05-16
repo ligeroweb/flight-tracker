@@ -1,248 +1,200 @@
 import { NextResponse } from 'next/server';
+import dayjs from 'dayjs';
+const fr24 = require('@flightradar24/fr24sdk');
 
-// Comprehensive mapping for major cities to their primary IATA airport codes
-const cityToIata: Record<string, string> = {
-  // US Cities
-  "new york": "JFK", "ny": "JFK", "nyc": "JFK",
-  "los angeles": "LAX", "la": "LAX",
-  "chicago": "ORD",
-  "dallas": "DFW", "fort worth": "DFW",
-  "houston": "IAH",
-  "miami": "MIA",
-  "atlanta": "ATL",
-  "san francisco": "SFO",
-  "seattle": "SEA",
-  "washington": "IAD", "dc": "IAD", "washington dc": "IAD",
-  "boston": "BOS",
-  "las vegas": "LAS", "vegas": "LAS",
-  "denver": "DEN",
-  "philadelphia": "PHL",
-  "phoenix": "PHX",
-  "orlando": "MCO",
-  "charlotte": "CLT",
-  "newark": "EWR",
-  "detroit": "DTW",
-  "minneapolis": "MSP",
-  "san diego": "SAN",
-  "tampa": "TPA",
-  "portland": "PDX",
-  "raleigh": "RDU", "durham": "RDU", "rdu": "RDU",
-  "austin": "AUS",
-  "nashville": "BNA",
-  "salt lake city": "SLC",
-  
-  // Europe
-  "london": "LHR",
-  "paris": "CDG",
-  "frankfurt": "FRA",
-  "amsterdam": "AMS",
-  "madrid": "MAD",
-  "barcelona": "BCN",
-  "rome": "FCO",
-  "munich": "MUC",
-  "istanbul": "IST",
-  "moscow": "SVO",
-  "dublin": "DUB",
-  "zurich": "ZRH",
-  "copenhagen": "CPH",
-  "oslo": "OSL",
-  "stockholm": "ARN",
-  "vienna": "VIE",
-  "berlin": "BER",
-  "milan": "MXP",
-  "athens": "ATH",
-  "lisbon": "LIS",
-  "helsinki": "HEL",
-  "brussels": "BRU",
-  "warsaw": "WAW",
-  "prague": "PRG",
-  "budapest": "BUD",
-  "edinburgh": "EDI",
-  
-  // Asia & Middle East
-  "dubai": "DXB",
-  "tokyo": "HND",
-  "beijing": "PEK",
-  "shanghai": "PVG",
-  "hong kong": "HKG",
-  "singapore": "SIN",
-  "seoul": "ICN",
-  "bangkok": "BKK",
-  "delhi": "DEL", "new delhi": "DEL",
-  "mumbai": "BOM", "bombay": "BOM",
-  "hyderabad": "HYD",
-  "bangalore": "BLR", "bengaluru": "BLR",
-  "chennai": "MAA", "madras": "MAA",
-  "doha": "DOH",
-  "kuala lumpur": "KUL",
-  "jakarta": "CGK",
-  "taipei": "TPE",
-  "manila": "MNL",
-  "riyadh": "RUH",
-  "jeddah": "JED",
-  "abu dhabi": "AUH",
-  
-  // Other Global
-  "sydney": "SYD",
-  "melbourne": "MEL",
-  "brisbane": "BNE",
-  "auckland": "AKL",
-  "toronto": "YYZ",
-  "vancouver": "YVR",
-  "montreal": "YUL",
-  "mexico city": "MEX",
-  "cancun": "CUN",
-  "sao paulo": "GRU",
-  "rio de janeiro": "GIG",
-  "buenos aires": "EZE",
-  "bogota": "BOG",
-  "lima": "LIM",
-  "johannesburg": "JNB",
-  "cape town": "CPT",
-  "cairo": "CAI"
-};
+const client = new fr24.Client({ apiToken: process.env.FR24_API_TOKEN || '' });
 
-function getIata(input: string | null): string | null {
-  if (!input) return null;
-  const clean = input.trim().toLowerCase();
-  
-  // If it's a known city name, return mapped IATA
-  if (cityToIata[clean]) {
-    return cityToIata[clean];
+async function fetchFlightsFromFlightRadar(flightNumber: string | null, origin: string | null, destination: string | null, date: string) {
+  let flights: any[] = [];
+
+  const targetDate = dayjs(date);
+
+  if (flightNumber) {
+    const cleanFlight = flightNumber.replace(/\s+/g, '').toUpperCase();
+    try {
+      // Attempt to fetch flight summary for detailed scheduled/past flights
+      const summary = await client.flightSummary.get(cleanFlight);
+      
+      // Safely extract the array regardless of the internal SDK version structure
+      const flightDataArray = summary?.result?.response?.data || summary?.data || (Array.isArray(summary) ? summary : []);
+
+      if (flightDataArray.length > 0) {
+        // 1. Try to find a flight matching the target date
+        let targetMatches = flightDataArray.filter((f: any) => {
+          if (!f.time?.scheduled?.departure) return false;
+          const depDate = dayjs.unix(f.time.scheduled.departure).format('YYYY-MM-DD');
+          return depDate === targetDate.format('YYYY-MM-DD');
+        });
+
+        if (targetMatches.length > 0) {
+          flights = targetMatches;
+        } else {
+          // 2. If no strict date match, find any actively flying flight
+          const activeFlight = flightDataArray.find((f: any) => f.status?.live || f.status?.generic?.status?.text === 'active' || f.status?.generic?.status?.text === 'en-route');
+          if (activeFlight) {
+            flights = [activeFlight];
+          } else {
+            // 3. Fallback to the closest upcoming/recent flight
+            const now = dayjs().unix();
+            const upcoming = flightDataArray.filter((f: any) => f.time?.scheduled?.departure >= now - (12 * 3600));
+            if (upcoming.length > 0) {
+              upcoming.sort((a: any, b: any) => a.time.scheduled.departure - b.time.scheduled.departure);
+              flights = [upcoming[0]];
+            } else {
+              flights = [flightDataArray[0]];
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.error('FlightSummary fetch error:', err);
+    }
+
+    // Attempt to enrich the rich scheduled data with live telemetry if it's currently active
+    try {
+      const activeFlights = await client.live.getLight({ bounds: "90,-90,-180,180", query: cleanFlight }) || [];
+      if (flights.length > 0) {
+        flights = flights.map(richFlight => {
+          const liveMatch = activeFlights.find((af: any) => af.flight === richFlight.identification?.number?.default || af.callsign === richFlight.identification?.callsign || af.flight === cleanFlight);
+          if (liveMatch) {
+            return { ...richFlight, live: { altitude: liveMatch.altitude, speed_horizontal: liveMatch.speed } };
+          }
+          return richFlight;
+        });
+      } else {
+        flights = activeFlights;
+      }
+    } catch (err) {
+      console.error('Live fetch error:', err);
+    }
+  } else if (origin && destination) {
+    const cleanOrigin = origin.trim().toUpperCase();
+    const cleanDestination = destination.trim().toUpperCase();
+    
+    try {
+      // 1. Fetch proper scheduled departures straight from the origin airport's departure board
+      const airportDetails = await client.airports.getFull(cleanOrigin);
+      const departures = airportDetails?.pluginData?.schedule?.departures?.data || [];
+      
+      const scheduledMatches = departures
+        .filter((f: any) => {
+          const destIata = f.flight?.airport?.destination?.code?.iata?.toUpperCase();
+          const depDate = dayjs.unix(f.flight?.time?.scheduled?.departure).format('YYYY-MM-DD');
+          return destIata === cleanDestination && depDate === targetDate.format('YYYY-MM-DD');
+        })
+        .map((f: any) => f.flight);
+
+      flights = scheduledMatches;
+    } catch (err) {
+      console.error('Error fetching airport schedule:', err);
+    }
+    
+    // 2. Fallback: Fetch active flights departing from origin (in case of schedule API issues)
+    if (flights.length === 0) {
+      const originFlights = (await client.live.getLight({ bounds: "90,-90,-180,180", query: cleanOrigin })) || [];
+      flights = originFlights.filter((flight: any) => {
+        // Live data endpoints often return the destination as a plain string instead of an object
+        const rawDest = flight.destination || flight.dest;
+        const destIata = typeof rawDest === 'string' ? rawDest.toUpperCase() : rawDest?.iata?.toUpperCase() || "";
+        return destIata === cleanDestination;
+      });
+    }
   }
-  
-  // If it's already exactly 3 letters, assume it's an IATA code and just return uppercase
-  if (clean.length === 3) {
-    return clean.toUpperCase();
-  }
-  
-  // Fallback to original input (might fail API, but worth trying)
-  return input.toUpperCase();
+  return flights;
 }
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const flightNumber = searchParams.get('flight');
-  const rawOrigin = searchParams.get('origin');
-  const rawDestination = searchParams.get('destination');
-  const apiKey = process.env.AVIATIONSTACK_API_KEY;
+  const origin = searchParams.get('origin');
+  const destination = searchParams.get('destination');
+  const searchDate = searchParams.get('date') || dayjs().format('YYYY-MM-DD');
 
-  const origin = getIata(rawOrigin);
-  const destination = getIata(rawDestination);
+  // The SDK automatically uses the FR24_API_TOKEN from environment variables.
+  // We'll check if it exists to provide a better error message if it's missing.
+  if (!process.env.FR24_API_TOKEN) {
+    console.error('Configuration Error: FR24_API_TOKEN is missing in .env.local');
+    return NextResponse.json({
+      status: 'error',
+      data: [{
+        flight_status: 'error',
+        airline: { name: 'Configuration Error' },
+        flight: { iata: flightNumber },
+        departure: { airport: 'FR24_API_TOKEN is missing. Please add it to your .env.local file and restart the server.', iata: 'ERR', timezone: 'UTC', scheduled: new Date().toISOString() },
+        arrival: { airport: 'N/A', iata: 'ERR', timezone: 'UTC', scheduled: new Date().toISOString() }
+      }]
+    });
+  }
 
-  if (apiKey) {
-    try {
-      let apiUrl = `http://api.aviationstack.com/v1/flights?access_key=${apiKey}`;
-      
-      if (flightNumber) {
-        apiUrl += `&flight_iata=${flightNumber}`;
-      } else if (origin && destination) {
-        apiUrl += `&dep_iata=${origin}&arr_iata=${destination}`;
-      } else {
-        return NextResponse.json({ error: 'Missing search parameters' }, { status: 400 });
-      }
-
-      const response = await fetch(apiUrl);
-      if (!response.ok) {
-        throw new Error(`Aviationstack API error: ${response.status}`);
-      }
-
-      const data = await response.json();
-      
-      if (data.data) {
-        return NextResponse.json({
-          status: 'success',
-          data: data.data
-        });
-      }
-      // If no data returned, fallback to mock data or return empty
-    } catch (error: any) {
-      console.error('Error fetching real flight data:', error);
-      // Fall through to mock data on error so the app doesn't completely break
+  try {
+    if (!flightNumber && !(origin && destination)) {
+      return NextResponse.json({ error: 'Missing search parameters (flight number)' }, { status: 400 });
     }
-  }
 
-  // Fallback to mock data if no API key is set or API call failed
-  await new Promise(resolve => setTimeout(resolve, 800));
+    let flights = await fetchFlightsFromFlightRadar(flightNumber, origin, destination, searchDate);
 
-  if (flightNumber) {
-    return NextResponse.json({
-      status: 'success',
-      data: [
-        {
-          flight_date: new Date().toISOString().split('T')[0],
-          flight_status: 'en-route',
-          departure: {
-            airport: 'John F Kennedy Intl',
-            timezone: 'America/New_York',
-            iata: 'JFK',
-            icao: 'KJFK',
-            terminal: '4',
-            gate: 'B22',
-            delay: 15,
-            scheduled: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-            estimated: new Date(Date.now() - 1.75 * 60 * 60 * 1000).toISOString(),
-            actual: new Date(Date.now() - 1.75 * 60 * 60 * 1000).toISOString(),
-          },
-          arrival: {
-            airport: 'Los Angeles Intl',
-            timezone: 'America/Los_Angeles',
-            iata: 'LAX',
-            icao: 'KLAX',
-            terminal: '7',
-            gate: '71B',
-            delay: null,
-            scheduled: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
-            estimated: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
-          },
-          airline: {
-            name: 'American Airlines',
-            iata: 'AA',
-            icao: 'AAL',
-          },
-          flight: {
-            number: flightNumber.replace(/\D/g, '') || '123',
-            iata: flightNumber,
-            icao: flightNumber,
-          },
-          live: {
-            updated: new Date().toISOString(),
-            latitude: 39.8283,
-            longitude: -98.5795,
-            altitude: 35000,
-            direction: 270,
-            speed_horizontal: 500,
-            speed_vertical: 0,
-            is_ground: false,
-          }
-        }
-      ]
-    });
-  }
+    // Fallback mechanism: if no flights are found for the current day, check the next day
+    if (!flights || flights.length === 0) {
+      const nextDay = dayjs(searchDate).add(1, 'day').format('YYYY-MM-DD');
+      console.log(`No flights found for ${searchDate}. Checking the next day: ${nextDay}...`);
+      flights = await fetchFlightsFromFlightRadar(flightNumber, origin, destination, nextDay);
+    }
 
-  if (origin && destination) {
-    return NextResponse.json({
-      status: 'success',
-      data: [
-        {
-          flight_date: new Date().toISOString().split('T')[0],
-          flight_status: 'scheduled',
-          departure: { iata: origin.toUpperCase(), scheduled: new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString() },
-          arrival: { iata: destination.toUpperCase(), scheduled: new Date(Date.now() + 10 * 60 * 60 * 1000).toISOString() },
-          airline: { name: 'Delta Air Lines' },
-          flight: { iata: 'DL405' }
+    if (!flights || flights.length === 0) {
+      return NextResponse.json({
+        status: 'not_found',
+        message: 'No active or scheduled flights found for today or tomorrow. The flight may not be operating currently.'
+      }, { status: 404 });
+    }
+
+    // Map the SDK response to match your frontend schema
+    const mappedFlights = flights.map((flight: any) => {
+      const isLiveFallback = flight.altitude !== undefined && !flight.airline;
+      
+      return {
+        flight_status: flight.status?.generic?.status?.text || 'active',
+        airline: { name: flight.airline?.name || 'Unknown Airline' },
+        flight: { iata: flight.identification?.number?.default || flight.number?.iata || flight.flight || flight.callsign || 'N/A' },
+        departure: {
+          airport: flight.airport?.origin?.name || flight.origin?.name || (isLiveFallback && typeof flight.origin === 'string' ? flight.origin : 'Origin Airport'),
+          iata: flight.airport?.origin?.code?.iata || flight.origin?.iata || (isLiveFallback && typeof flight.origin === 'string' ? flight.origin : 'N/A'),
+          timezone: flight.airport?.origin?.timezone?.name || flight.origin?.timezone?.name || 'UTC',
+          scheduled: flight.time?.scheduled?.departure 
+            ? new Date(flight.time?.scheduled?.departure * 1000).toISOString() 
+            : new Date().toISOString()
         },
-        {
-          flight_date: new Date().toISOString().split('T')[0],
-          flight_status: 'scheduled',
-          departure: { iata: origin.toUpperCase(), scheduled: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString() },
-          arrival: { iata: destination.toUpperCase(), scheduled: new Date(Date.now() + 13 * 60 * 60 * 1000).toISOString() },
-          airline: { name: 'United Airlines' },
-          flight: { iata: 'UA88' }
+        arrival: {
+          airport: flight.airport?.destination?.name || flight.destination?.name || (isLiveFallback && typeof flight.destination === 'string' ? flight.destination : 'Destination Airport'),
+          iata: flight.airport?.destination?.code?.iata || flight.destination?.iata || (isLiveFallback && typeof flight.destination === 'string' ? flight.destination : 'N/A'),
+          timezone: flight.airport?.destination?.timezone?.name || flight.destination?.timezone?.name || 'UTC',
+          scheduled: flight.time?.scheduled?.arrival 
+            ? new Date(flight.time?.scheduled?.arrival * 1000).toISOString() 
+            : new Date().toISOString()
+        },
+        live: {
+            altitude: flight.live?.altitude !== undefined ? flight.live.altitude : (flight.altitude || 0),
+            speed_horizontal: flight.live?.speed_horizontal !== undefined ? flight.live.speed_horizontal : (flight.speed || 0)
         }
-      ]
+      };
+    });
+
+    return NextResponse.json({
+      status: 'success',
+      data: mappedFlights
+    });
+
+  } catch (error: unknown) {
+    console.error('Error fetching flight data with SDK:', error);
+    // The SDK might throw specific errors for 401/403, which we can handle here.
+    return NextResponse.json({
+      status: 'error',
+      data: [{
+          flight_status: 'error',
+          airline: { name: 'Fetch Error' },
+          flight: { iata: flightNumber },
+          departure: { airport: `SDK Error: ${error instanceof Error ? error.message : 'Check Server Logs'}. This might be due to an invalid or expired API key.`, iata: 'ERR', timezone: 'UTC', scheduled: new Date().toISOString() },
+          arrival: { airport: 'N/A', iata: 'ERR', timezone: 'UTC', scheduled: new Date().toISOString() }
+      }]
     });
   }
-
-  return NextResponse.json({ error: 'Missing search parameters' }, { status: 400 });
 }

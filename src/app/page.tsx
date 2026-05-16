@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Search, MapPin, Plane } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTracking } from "@/hooks/useTracking";
-import AdBanner from "@/components/AdBanner";
 
 // Popular cities and airports for the autocomplete suggestions
 const POPULAR_LOCATIONS = [
@@ -36,15 +35,23 @@ export default function Home() {
     e.preventDefault();
     if (activeTab === "flightNumber" && flightNumber) {
       // Clean up the string if they selected from datalist (e.g. "AA123 (American Airlines)" -> "AA123")
-      const cleanFlight = flightNumber.split(" ")[0];
+      // Also handle cases where user manually types "LH 9411" -> "LH9411"
+      const cleanFlight = flightNumber.includes('(') 
+        ? flightNumber.split(" ")[0] 
+        : flightNumber.replace(/\s+/g, '');
       trackEvent('FLIGHT_SEARCH', { type: 'flightNumber', flight: cleanFlight });
       router.push(`/flight/${cleanFlight}`);
     } else if (activeTab === "route" && origin && destination) {
       // Extract just the city or code if they used datalist format "City (CODE)"
-      const cleanOrigin = origin.includes('(') ? origin.split('(')[1].replace(')', '') : origin;
-      const cleanDestination = destination.includes('(') ? destination.split('(')[1].replace(')', '') : destination;
+      const cleanOrigin = origin.includes('(') ? origin.split('(')[1].replace(')', '').trim() : origin.trim();
+      const cleanDestination = destination.includes('(') ? destination.split('(')[1].replace(')', '').trim() : destination.trim();
       trackEvent('FLIGHT_SEARCH', { type: 'route', origin: cleanOrigin, destination: cleanDestination });
-      router.push(`/route?origin=${cleanOrigin}&destination=${cleanDestination}`);
+      
+      const params = new URLSearchParams({
+        origin: cleanOrigin,
+        destination: cleanDestination
+      });
+      router.push(`/route?${params.toString()}`);
     }
   };
 
@@ -74,6 +81,7 @@ export default function Home() {
         <div className="bg-white rounded-2xl shadow-xl overflow-hidden mt-10">
           <div className="flex border-b border-gray-200">
             <button
+            type="button"
               onClick={() => setActiveTab("flightNumber")}
               className={`flex-1 py-4 text-sm font-semibold text-center transition-colors ${
                 activeTab === "flightNumber"
@@ -84,6 +92,7 @@ export default function Home() {
               Flight Number
             </button>
             <button
+            type="button"
               onClick={() => setActiveTab("route")}
               className={`flex-1 py-4 text-sm font-semibold text-center transition-colors ${
                 activeTab === "route"
@@ -177,7 +186,7 @@ export default function Home() {
         </div>
 
         <div className="mt-8">
-          <AdBanner dataAdSlot="3899993468" />
+          {/* AdBanner temporarily removed to prevent Safari Tracking Protection crashes */}
         </div>
       </div>
     </div>

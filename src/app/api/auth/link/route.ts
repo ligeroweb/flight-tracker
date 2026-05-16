@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { AuthService, OAuthPayload } from '@/lib/auth.service';
+import { cookies } from 'next/headers';
 
 export async function POST(req: Request) {
   try {
@@ -42,7 +43,15 @@ export async function POST(req: Request) {
       refreshToken,
     };
 
-    const user = await AuthService.linkAnonymousAccountToOAuth(anonymousUserId, payload);
+    const { user, token } = await AuthService.linkAnonymousAccountToOAuth(anonymousUserId, payload);
+
+    (await cookies()).set('token', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 60 * 60 * 24 * 7, // 1 week
+      path: '/',
+    });
 
     return NextResponse.json({
       success: true,
@@ -54,10 +63,10 @@ export async function POST(req: Request) {
         isAnonymous: user.isAnonymous, // should now be false
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Account link error:', error);
     // Determine if it is a known error vs internal 500
-    if (error.message.includes('not an anonymous user') || error.message.includes('already linked')) {
+    if (error instanceof Error && (error.message.includes('not an anonymous user') || error.message.includes('already linked'))) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 

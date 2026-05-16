@@ -4,7 +4,6 @@ import { useEffect, useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Plane, ArrowRight, Map, ExternalLink, Globe } from "lucide-react";
 import { useTracking } from "@/hooks/useTracking";
-import AdBanner from "@/components/AdBanner";
 
 function RouteSearchContent() {
   const searchParams = useSearchParams();
@@ -26,7 +25,7 @@ function RouteSearchContent() {
       .then(res => res.json())
       .then(data => {
         if (data.status === 'success') {
-          setFlights(data.data);
+          setFlights(data.data || []);
         }
         setLoading(false);
       })
@@ -42,8 +41,8 @@ function RouteSearchContent() {
       .then(res => res.json())
       .then(data => {
         if (data.status === 'success') {
-          setBookingLinks(data.data.links);
-          setTrackingId(data.data.trackingId);
+          setBookingLinks(data?.data?.links || []);
+          setTrackingId(data?.data?.trackingId || "");
         }
       })
       .catch(console.error);
@@ -69,7 +68,7 @@ function RouteSearchContent() {
               <h1 className="text-4xl font-black flex items-center gap-4 text-gray-900 tracking-tight">
                 {origin?.toUpperCase()} <ArrowRight className="h-8 w-8 text-indigo-500" /> {destination?.toUpperCase()}
               </h1>
-              <p className="text-gray-500 mt-2 font-medium">Found {flights.length} active/scheduled direct flights for today.</p>
+              <p className="text-gray-500 mt-2 font-medium">Found {flights.length} active/scheduled direct flights.</p>
             </div>
             
             {/* Booking Links Section */}
@@ -83,7 +82,7 @@ function RouteSearchContent() {
           </div>
         </div>
 
-        <AdBanner dataAdSlot="3899993468" />
+        {/* AdBanner temporarily removed to prevent Safari Tracking Protection crashes */}
 
         <div className="space-y-4 mt-6">
           {flights.map((flight, idx) => (
@@ -144,7 +143,7 @@ function RouteSearchContent() {
 
                <h3 className="text-3xl font-black text-gray-900 mb-3 relative z-10">No Direct Flights Found</h3>
                <p className="text-gray-500 max-w-lg mx-auto leading-relaxed relative z-10">
-                 There are no active or scheduled direct flights between <strong className="text-gray-900 bg-gray-100 px-1 rounded">{origin?.toUpperCase()}</strong> and <strong className="text-gray-900 bg-gray-100 px-1 rounded">{destination?.toUpperCase()}</strong> today.
+                 There are no active or scheduled direct flights between <strong className="text-gray-900 bg-gray-100 px-1 rounded">{origin?.toUpperCase()}</strong> and <strong className="text-gray-900 bg-gray-100 px-1 rounded">{destination?.toUpperCase()}</strong> at this time.
                </p>
                
                <div className="mt-10 max-w-2xl mx-auto bg-gray-50 p-6 rounded-xl border border-gray-200 relative z-10">

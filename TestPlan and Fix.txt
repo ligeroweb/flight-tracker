@@ -1,0 +1,59 @@
+# Flight Tracker Application: Test Plan and Fixes
+
+This document outlines the test plan for the Flight Tracker application, the bugs that were uncovered during testing, and the steps taken to fix them.
+
+## Test Plan
+
+The following test plan was executed to ensure the functionality and stability of the application.
+
+### 1. Flight Search
+
+*   **Test Case 1.1**: Search for a flight by a valid, active flight number.
+    *   **Input**: A real, currently active flight number (e.g., from a flight tracking website).
+    *   **Expected Outcome**: The application should navigate to the flight status page and display the correct flight information.
+
+*   **Test Case 1.2**: Search for a flight by origin and destination.
+    *   **Input**: A valid origin and destination (e.g., "LAX" to "JFK").
+    *   **Expected Outcome**: The application should display a list of flights matching the route, or a message indicating that this feature is not supported.
+
+*   **Test Case 1.3**: Search for a flight with an invalid flight number.
+    *   **Input**: An invalid flight number (e.g., "INVALID123").
+    *   **Expected Outcome**: The application should display a "Flight Not Found" message.
+
+### 2. Flight Status Page
+
+*   **Test Case 2.1**: Verify the accuracy of the displayed flight information.
+    *   **Steps**: Compare the displayed flight status, airline, flight number, departure/arrival airports, and times with a reliable source (e.g., the airline's website or another flight tracker).
+    *   **Expected Outcome**: The displayed information should be accurate.
+
+*   **Test Case 2.2**: Verify the live tracking data.
+    *   **Steps**: If the flight is active, verify that the live tracking data (altitude, speed) is displayed and appears reasonable.
+    *   **Expected Outcome**: Live tracking data should be displayed for active flights.
+
+*   **Test Case 2.3**: Verify the destination weather and information.
+    *   **Steps**: Check that the weather information for the destination is displayed and seems plausible. Check that the Wikipedia information for the destination is displayed.
+    *   **Expected Outcome**: The destination weather and Wikipedia information should be displayed correctly.
+
+*   **Test Case 2.4**: Test the "Alerts" (subscribe) feature.
+    *   **Steps**: Click the "Alerts" button, enter an email address and/or phone number, and click "Subscribe".
+    *   **Expected Outcome**: A confirmation message should be displayed, and the subscription information should be sent to the backend.
+
+*   **Test Case 2.5**: Test the "Share" feature.
+    *   **Steps**: Click the "Share" button.
+    *   **Expected Outcome**: The browser's share dialog should open, or a "Link copied to clipboard" message should be displayed.
+
+### 3. Error Handling
+
+*   **Test Case 3.1**: Test with an invalid API key.
+    *   **Steps**: Temporarily modify the `FR24_API_TOKEN` in the `.env.local` file to an invalid value and restart the server.
+    *   **Expected Outcome**: The application should display a user-friendly error message indicating a configuration issue.
+
+*   **Test Case 3.2**: Test with no API key.
+    *   **Steps**: Temporarily remove the `FR24_API_TOKEN` from the `.env.local` file and restart the server.
+    *   **Expected Outcome**: The application should display a user-friendly error message indicating that the API key is missing.
+
+## Bugs Uncovered and Fixes
+
+### Bug 1: Inaccurate or missing flight data for upcoming flights
+*   **Issue**: When searching for a flight, the API returns empty or inaccurate results if the flight is scheduled for the next day, as it strictly searches the current date.
+*   **Fix**: Implement a fallback mechanism in the search API using `dayjs`. If the Flightradar24 API returns no results for the current day, it will automatically query the next day (`dayjs().add(1, 'day')`).

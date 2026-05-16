@@ -1,5 +1,6 @@
 import { useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
+import { useAuth } from './useAuth';
 
 export type TrackingEventType = 'PAGE_VIEW' | 'FLIGHT_SEARCH' | 'OUTBOUND_LINK_CLICK';
 
@@ -11,8 +12,11 @@ interface TrackingEvent {
 
 export function useTracking() {
   const pathname = usePathname();
+  const { user } = useAuth();
 
   const trackEvent = useCallback((type: TrackingEventType, data?: any) => {
+    if (!user) return; // Don't track until we have a user
+
     try {
       fetch('/api/track', {
         method: 'POST',
@@ -22,6 +26,7 @@ export function useTracking() {
         body: JSON.stringify({
           type,
           path: pathname,
+          userId: user.id,
           data,
           clientTimestamp: new Date().toISOString(),
         }),
@@ -29,12 +34,14 @@ export function useTracking() {
     } catch (err) {
       console.error('Tracking Error:', err);
     }
-  }, [pathname]);
+  }, [pathname, user]);
 
   // Track page views automatically
   useEffect(() => {
-    trackEvent('PAGE_VIEW');
-  }, [pathname, trackEvent]);
+    if (user) {
+      trackEvent('PAGE_VIEW');
+    }
+  }, [pathname, user, trackEvent]);
 
   return { trackEvent };
 }

@@ -47,37 +47,49 @@ export default function FlightStatusPage() {
 
   useEffect(() => {
     fetch(`/api/flight?flight=${id}`)
-      .then(res => res.json())
-      .then(data => {
-        if (data.status === 'success' && data.data.length > 0) {
-          const flight = data.data[0];
-          setFlightData(flight);
-          
-          // Fetch weather using IATA code
-          if (flight.arrival?.iata) {
-            fetch(`https://wttr.in/${flight.arrival.iata}?format=j1`)
-              .then(wRes => wRes.json())
-              .then(wData => setWeatherData(wData.current_condition[0]))
-              .catch(console.error);
-          }
-
-          // Fetch Wikipedia intro for the city based on timezone or airport
-          if (flight.arrival?.timezone && typeof flight.arrival.timezone === 'string') {
-            const cityName = flight.arrival.timezone.split('/').pop()?.replace('_', ' ') || '';
-            fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${cityName}`)
-              .then(wRes => wRes.json())
-              .then(wData => setWikiData(wData))
-              .catch(console.error);
-          }
+      .then(res => {
+        if (!res.ok) {
+          // If response is not ok (e.g., 404), treat as not found
+          setFlightData({ flight_status: 'not_found' });
+          setLoading(false);
+          return; 
         }
-        setLoading(false);
+        res.json().then(data => {
+            if (data.status === 'success' && data.data.length > 0) {
+              const flight = data.data[0];
+              setFlightData(flight);
+              
+              // Fetch weather using IATA code
+              if (flight.arrival?.iata) {
+                fetch(`https://wttr.in/${flight.arrival.iata}?format=j1`)
+                  .then(wRes => wRes.json())
+                  .then(wData => setWeatherData(wData.current_condition[0]))
+                  .catch(console.error);
+              }
+    
+              // Fetch Wikipedia intro for the city based on timezone or airport
+              if (flight.arrival?.timezone && typeof flight.arrival.timezone === 'string') {
+                const cityName = flight.arrival.timezone.split('/').pop()?.replace('_', ' ') || '';
+                fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${cityName}`)
+                  .then(wRes => wRes.json())
+                  .then(wData => setWikiData(wData))
+                  .catch(console.error);
+              }
+            } else {
+                setFlightData({ flight_status: 'not_found' });
+            }
+            setLoading(false);
+        });
       })
-      .catch(() => setLoading(false));
+      .catch(() => {
+        setFlightData({ flight_status: 'error' });
+        setLoading(false)
+    });
   }, [id]);
 
   useEffect(() => {
     // Update local times every minute
-    if (flightData) {
+    if (flightData && flightData.departure && flightData.arrival) {
       const updateTimes = () => {
         try {
           const depTime = new Intl.DateTimeFormat('en-US', {
@@ -127,11 +139,23 @@ export default function FlightStatusPage() {
     );
   }
 
-  if (!flightData) {
+  if (!flightData || flightData.flight_status === 'error') {
+    const errorMessage = flightData?.departure?.airport || "We couldn't retrieve live information for flight {id}. This might be due to a configuration issue with the flight data provider. Please ensure the API key is correctly set up.";
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 text-black">
-        <h2 className="text-2xl font-bold mb-2">Flight Not Found</h2>
-        <p className="text-gray-500">We couldn't find active data for flight {id}.</p>
+      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 text-center px-4">
+        <h2 className="text-2xl font-bold mb-2 text-gray-800">Error Fetching Flight Data</h2>
+        <p className="text-gray-500 max-w-md">
+          {errorMessage}
+        </p>
+      </div>
+    );
+  }
+
+  if (flightData.flight_status === 'not_found') {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 text-center px-4">
+        <h2 className="text-2xl font-bold mb-2 text-gray-800">Flight Not Found</h2>
+        <p className="text-gray-500 max-w-md">We couldn't find active data for flight {id}. The flight may not be operating today, or the flight number is incorrect.</p>
       </div>
     );
   }

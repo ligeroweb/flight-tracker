@@ -1,7 +1,18 @@
 import { NextResponse } from 'next/server';
 import { PrismaClient } from '@prisma/client';
+import twilio from 'twilio';
+import sgMail from '@sendgrid/mail';
 
 const prisma = new PrismaClient();
+
+// Initialize APIs if keys are available
+if (process.env.SENDGRID_API_KEY) {
+  sgMail.setApiKey(process.env.SENDGRID_API_KEY);
+}
+
+const twilioClient = (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) 
+  ? twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN)
+  : null;
 
 export async function POST(request: Request) {
   try {
@@ -20,21 +31,42 @@ export async function POST(request: Request) {
       },
     });
 
-    // Mock SendGrid Integration
+    // SendGrid Email Integration
     if (email) {
-      console.log(`[SendGrid MOCK] Sending flight ${flightId} subscription confirmation to ${email}`);
-      // In a real app: 
-      // const sgMail = require('@sendgrid/mail');
-      // sgMail.setApiKey(process.env.SENDGRID_API_KEY);
-      // await sgMail.send({ to: email, from: 'alerts@aerotrack.com', subject: `Flight ${flightId} Alerts`, text: 'You are subscribed!' });
+      if (process.env.SENDGRID_API_KEY && process.env.SENDGRID_FROM_EMAIL) {
+        try {
+          await sgMail.send({
+            to: email,
+            from: process.env.SENDGRID_FROM_EMAIL, // This must be a verified sender in SendGrid
+            subject: `Flight ${flightId} Alerts - AeroTrack`,
+            text: `You are now subscribed to real-time status updates for flight ${flightId}. We will notify you of any gate changes, delays, or landing confirmations!`,
+            html: `<strong>You are now subscribed to real-time status updates for flight ${flightId}.</strong><br>We will notify you of any gate changes, delays, or landing confirmations!`
+          });
+          console.log(`[SendGrid] Successfully sent email to ${email}`);
+        } catch (sgError) {
+          console.error('[SendGrid Error]', sgError);
+        }
+      } else {
+        console.log(`[SendGrid MOCK] Environment variables missing. Simulated sending to ${email}`);
+      }
     }
 
-    // Mock Twilio Integration
+    // Twilio SMS Integration
     if (phone) {
-      console.log(`[Twilio MOCK] Sending flight ${flightId} SMS confirmation to ${phone}`);
-      // In a real app:
-      // const twilio = require('twilio')(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
-      // await twilio.messages.create({ body: `You are subscribed to flight ${flightId} alerts.`, from: '+1234567890', to: phone });
+      if (twilioClient && process.env.TWILIO_FROM_NUMBER) {
+        try {
+          await twilioClient.messages.create({
+            body: `AeroTrack: You are successfully subscribed to alerts for flight ${flightId}.`,
+            from: process.env.TWILIO_FROM_NUMBER,
+            to: phone
+          });
+          console.log(`[Twilio] Successfully sent SMS to ${phone}`);
+        } catch (twilioError) {
+          console.error('[Twilio Error]', twilioError);
+        }
+      } else {
+        console.log(`[Twilio MOCK] Environment variables missing. Simulated sending SMS to ${phone}`);
+      }
     }
 
     return NextResponse.json({ status: 'success', data: subscription });

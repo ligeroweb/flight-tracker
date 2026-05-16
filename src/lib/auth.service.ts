@@ -1,6 +1,10 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, User } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
+
+// TODO: Replace with a secure secret from environment variables
+const JWT_SECRET = process.env.JWT_SECRET || 'your-super-secret-key';
 
 const prisma = new PrismaClient();
 
@@ -17,7 +21,6 @@ export interface OAuthPayload {
 export class AuthService {
   /**
    * Generates a collision-resistant unique User ID based on UUIDv4.
-   * UUIDv4 guarantees low collision probability across distributed systems.
    */
   static generateUserId(): string {
     return uuidv4();
@@ -31,92 +34,140 @@ export class AuthService {
   }
 
   /**
+   * Generates a JWT for a given user ID.
+   */
+  static generateAuthToken(userId: string): string {
+    return jwt.sign({ userId }, JWT_SECRET, { expiresIn: '7d' });
+  }
+
+  /**
+   * Verifies a JWT and returns the decoded payload.
+   */
+  static verifyAuthToken(token: string): { userId: string } | null {
+    try {
+      return jwt.verify(token, JWT_SECRET) as { userId: string };
+    } catch (error) {
+      console.error('Invalid auth token:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Retrieves a user from the database based on a JWT.
+   */
+  static async getViewer(token: string): Promise<User | null> {
+    const decoded = this.verifyAuthToken(token);
+    if (!decoded) {
+      return null;
+    }
+    return prisma.user.findUnique({ where: { id: decoded.userId } });
+  }
+
+  /**
    * 1. Automatic Anonymous User Creation
    * Creates or retrieves a user tied to a specific physical device identifier.
    */
-  static async authenticateDevice(deviceId: string) {
-    const hashedDeviceId = this.hashDeviceId(deviceId);
+  static async authenticateDevice(deviceId: string): Promise<{ user: User; token: string }> {
+    try {
+      const hashedDeviceId = this.hashDeviceId(deviceId);
 
-    // Check if the anonymous device already exists
-    let user = await prisma.user.findUnique({
-      where: { deviceId: hashedDeviceId },
-    });
-
-    if (!user) {
-      // Automatically create a new user for this device
-      user = await prisma.user.create({
-        data: {
-          id: this.generateUserId(),
-          deviceId: hashedDeviceId,
-          isAnonymous: true,
-        },
+      let user = await prisma.user.findUnique({
+        where: { deviceId: hashedDeviceId },
       });
-    }
 
-    return user;
+      if (!user) {
+        user = await prisma.user.create({
+          data: {
+            id: this.generateUserId(),
+            deviceId: hashedDeviceId,
+            isAnonymous: true,
+          },
+        });
+      }
+
+      const token = this.generateAuthToken(user.id);
+      return { user, token };
+    } catch (error) {
+      console.error('Error in authenticateDevice:', error);
+      throw new Error('Could not authenticate device.');
+    }
   }
 
   /**
    * 2. OAuth-based Registration/Login
    * Automatically creates or retrieves a user based on OAuth authentication payloads.
    */
-  static async authenticateOAuth(payload: OAuthPayload) {
-    // 1. Check if the OAuth account is already linked to a user
-    const existingAccount = await prisma.account.findUnique({
-      where: {
-        provider_providerAccountId: {
+  static async authenticateOAuth(payload: OAuthPayload): Promise<{ user: User; token: string }> {
+    try {
+      const existingAccount = await prisma.account.findUnique({
+        where: {
+          provider_providerAccountId: {
+            provider: payload.provider,
+            providerAccountId: payload.providerAccountId,
+          },
+        },
+        include: { user: true },
+      });
+
+      if (existingAccount) {
+        await prisma.account.update({
+          where: { id: existingAccount.id },
+          data: {
+            access_token: payload.accessToken,
+            refresh_token: payload.refreshToken,
+          },
+        });
+        const token = this.generateAuthToken(existingAccount.user.id);
+        return { user: existingAccount.user, token };
+      }
+
+      let user;
+      if (payload.email) {
+        user = await prisma.user.findUnique({
+          where: { email: payload.email },
+        });
+      }
+
+      if (!user) {
+        try {
+          user = await prisma.user.create({
+            data: {
+              id: this.generateUserId(),
+              email: payload.email,
+              name: payload.name,
+              image: payload.image,
+              isAnonymous: false,
+            },
+          });
+        } catch (error) {
+          // Handle potential race condition where user is created between find and create
+          if (payload.email) {
+            user = await prisma.user.findUnique({
+              where: { email: payload.email },
+            });
+            if (!user) throw error; // Rethrow if user still not found
+          } else {
+            throw error;
+          }
+        }
+      }
+
+      await prisma.account.create({
+        data: {
+          userId: user.id,
           provider: payload.provider,
           providerAccountId: payload.providerAccountId,
-        },
-      },
-      include: { user: true },
-    });
-
-    if (existingAccount) {
-      // Update tokens if provided
-      await prisma.account.update({
-        where: { id: existingAccount.id },
-        data: {
           access_token: payload.accessToken,
           refresh_token: payload.refreshToken,
         },
       });
-      return existingAccount.user;
+
+      const token = this.generateAuthToken(user.id);
+      return { user, token };
+    } catch (error) {
+      console.error('Error in authenticateOAuth:', error);
+      throw new Error('Could not authenticate with OAuth.');
     }
-
-    // 2. Check if a user with the same email exists
-    let user;
-    if (payload.email) {
-      user = await prisma.user.findUnique({
-        where: { email: payload.email },
-      });
-    }
-
-    if (!user) {
-      // 3. Create a new user if none exists
-      user = await prisma.user.create({
-        data: {
-          id: this.generateUserId(),
-          email: payload.email,
-          name: payload.name,
-          image: payload.image,
-          isAnonymous: false,
-        },
-      });
-    }
-
-    // 4. Link the new account to the user
-    await prisma.account.create({
-      data: {
-        userId: user.id,
-        provider: payload.provider,
-        providerAccountId: payload.providerAccountId,
-        access_token: payload.accessToken,
-        refresh_token: payload.refreshToken,
-      },
-    });
-
-    return user;
   }
 
   /**
@@ -126,52 +177,54 @@ export class AuthService {
   static async linkAnonymousAccountToOAuth(
     anonymousUserId: string,
     payload: OAuthPayload
-  ) {
-    // 1. Verify the anonymous user exists
-    const anonymousUser = await prisma.user.findUnique({
-      where: { id: anonymousUserId },
-    });
+  ): Promise<{ user: User; token: string }> {
+    try {
+      const anonymousUser = await prisma.user.findUnique({
+        where: { id: anonymousUserId },
+      });
 
-    if (!anonymousUser || !anonymousUser.isAnonymous) {
-      throw new Error('User is not an anonymous user or does not exist.');
-    }
+      if (!anonymousUser || !anonymousUser.isAnonymous) {
+        throw new Error('User is not an anonymous user or does not exist.');
+      }
 
-    // 2. Check if the OAuth account already exists for someone else
-    const existingAccount = await prisma.account.findUnique({
-      where: {
-        provider_providerAccountId: {
+      const existingAccount = await prisma.account.findUnique({
+        where: {
+          provider_providerAccountId: {
+            provider: payload.provider,
+            providerAccountId: payload.providerAccountId,
+          },
+        },
+      });
+
+      if (existingAccount) {
+        throw new Error('This OAuth account is already linked to another user.');
+      }
+
+      const updatedUser = await prisma.user.update({
+        where: { id: anonymousUserId },
+        data: {
+          isAnonymous: false,
+          email: payload.email,
+          name: payload.name,
+          image: payload.image,
+        },
+      });
+
+      await prisma.account.create({
+        data: {
+          userId: updatedUser.id,
           provider: payload.provider,
           providerAccountId: payload.providerAccountId,
+          access_token: payload.accessToken,
+          refresh_token: payload.refreshToken,
         },
-      },
-    });
+      });
 
-    if (existingAccount) {
-      throw new Error('This OAuth account is already linked to another user.');
+      const token = this.generateAuthToken(updatedUser.id);
+      return { user: updatedUser, token };
+    } catch (error) {
+      console.error('Error in linkAnonymousAccountToOAuth:', error);
+      throw new Error('Could not link anonymous account.');
     }
-
-    // 3. Update the anonymous user to a persistent user
-    const updatedUser = await prisma.user.update({
-      where: { id: anonymousUserId },
-      data: {
-        isAnonymous: false,
-        email: payload.email || anonymousUser.email,
-        name: payload.name || anonymousUser.name,
-        image: payload.image || anonymousUser.image,
-      },
-    });
-
-    // 4. Create the OAuth account link
-    await prisma.account.create({
-      data: {
-        userId: updatedUser.id,
-        provider: payload.provider,
-        providerAccountId: payload.providerAccountId,
-        access_token: payload.accessToken,
-        refresh_token: payload.refreshToken,
-      },
-    });
-
-    return updatedUser;
   }
 }
