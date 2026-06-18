@@ -91,13 +91,17 @@ async function fetchFlightsFromFlightRadar(flightNumber: string | null, origin: 
     
     // 2. Fallback: Fetch active flights departing from origin (in case of schedule API issues)
     if (flights.length === 0) {
-      const originFlights = (await client.live.getLight({ bounds: "90,-90,-180,180", query: cleanOrigin })) || [];
-      flights = originFlights.filter((flight: any) => {
-        // Live data endpoints often return the destination as a plain string instead of an object
-        const rawDest = flight.destination || flight.dest;
-        const destIata = typeof rawDest === 'string' ? rawDest.toUpperCase() : rawDest?.iata?.toUpperCase() || "";
-        return destIata === cleanDestination;
-      });
+      try {
+        const originFlights = (await client.live.getLight({ bounds: "90,-90,-180,180", query: cleanOrigin })) || [];
+        flights = originFlights.filter((flight: any) => {
+          // Live data endpoints often return the destination as a plain string instead of an object
+          const rawDest = flight.destination || flight.dest;
+          const destIata = typeof rawDest === 'string' ? rawDest.toUpperCase() : rawDest?.iata?.toUpperCase() || "";
+          return destIata === cleanDestination;
+        });
+      } catch (err) {
+        console.error('Live fallback fetch error for route search:', err);
+      }
     }
   }
   return flights;
@@ -116,14 +120,8 @@ export async function GET(request: Request) {
     console.error('Configuration Error: FR24_API_TOKEN is missing in .env.local');
     return NextResponse.json({
       status: 'error',
-      data: [{
-        flight_status: 'error',
-        airline: { name: 'Configuration Error' },
-        flight: { iata: flightNumber },
-        departure: { airport: 'FR24_API_TOKEN is missing. Please add it to your .env.local file and restart the server.', iata: 'ERR', timezone: 'UTC', scheduled: new Date().toISOString() },
-        arrival: { airport: 'N/A', iata: 'ERR', timezone: 'UTC', scheduled: new Date().toISOString() }
-      }]
-    });
+      message: 'FR24_API_TOKEN is missing. Please add it to your .env.local file and restart the server.',
+    }, { status: 503 });
   }
 
   try {
@@ -185,16 +183,10 @@ export async function GET(request: Request) {
 
   } catch (error: unknown) {
     console.error('Error fetching flight data with SDK:', error);
-    // The SDK might throw specific errors for 401/403, which we can handle here.
+    const message = error instanceof Error ? error.message : 'An unexpected error occurred. Check server logs.';
     return NextResponse.json({
       status: 'error',
-      data: [{
-          flight_status: 'error',
-          airline: { name: 'Fetch Error' },
-          flight: { iata: flightNumber },
-          departure: { airport: `SDK Error: ${error instanceof Error ? error.message : 'Check Server Logs'}. This might be due to an invalid or expired API key.`, iata: 'ERR', timezone: 'UTC', scheduled: new Date().toISOString() },
-          arrival: { airport: 'N/A', iata: 'ERR', timezone: 'UTC', scheduled: new Date().toISOString() }
-      }]
-    });
+      message: `Failed to fetch flight data: ${message}`,
+    }, { status: 500 });
   }
 }

@@ -31,6 +31,8 @@ export async function POST(request: Request) {
       },
     });
 
+    const notificationErrors: string[] = [];
+
     // SendGrid Email Integration
     if (email) {
       if (process.env.SENDGRID_API_KEY && process.env.SENDGRID_FROM_EMAIL) {
@@ -45,9 +47,11 @@ export async function POST(request: Request) {
           console.log(`[SendGrid] Successfully sent email to ${email}`);
         } catch (sgError) {
           console.error('[SendGrid Error]', sgError);
+          notificationErrors.push('Failed to send confirmation email. You are still subscribed and will receive future alerts.');
         }
       } else {
-        console.log(`[SendGrid MOCK] Environment variables missing. Simulated sending to ${email}`);
+        console.warn(`[SendGrid] Environment variables missing — email notification skipped for ${email}`);
+        notificationErrors.push('Email notifications are not configured on the server.');
       }
     }
 
@@ -63,13 +67,19 @@ export async function POST(request: Request) {
           console.log(`[Twilio] Successfully sent SMS to ${phone}`);
         } catch (twilioError) {
           console.error('[Twilio Error]', twilioError);
+          notificationErrors.push('Failed to send confirmation SMS. You are still subscribed and will receive future alerts.');
         }
       } else {
-        console.log(`[Twilio MOCK] Environment variables missing. Simulated sending SMS to ${phone}`);
+        console.warn(`[Twilio] Environment variables missing — SMS notification skipped for ${phone}`);
+        notificationErrors.push('SMS notifications are not configured on the server.');
       }
     }
 
-    return NextResponse.json({ status: 'success', data: subscription });
+    return NextResponse.json({
+      status: 'success',
+      data: subscription,
+      ...(notificationErrors.length > 0 && { warnings: notificationErrors }),
+    });
   } catch (error) {
     console.error('Subscription error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

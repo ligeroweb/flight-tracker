@@ -89,7 +89,7 @@ export class AuthService {
       return { user, token };
     } catch (error) {
       console.error('Error in authenticateDevice:', error);
-      throw new Error('Could not authenticate device.');
+      throw error instanceof Error ? error : new Error('Could not authenticate device.');
     }
   }
 
@@ -166,7 +166,7 @@ export class AuthService {
       return { user, token };
     } catch (error) {
       console.error('Error in authenticateOAuth:', error);
-      throw new Error('Could not authenticate with OAuth.');
+      throw error instanceof Error ? error : new Error('Could not authenticate with OAuth.');
     }
   }
 
@@ -224,7 +224,7 @@ export class AuthService {
       return { user: updatedUser, token };
     } catch (error) {
       console.error('Error in linkAnonymousAccountToOAuth:', error);
-      throw new Error('Could not link anonymous account.');
+      throw error instanceof Error ? error : new Error('Could not link anonymous account.');
     }
   }
 }
