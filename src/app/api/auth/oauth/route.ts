@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { AuthService, OAuthPayload } from '@/lib/auth.service';
-import { cookies } from 'next/headers';
+import {
+  setAuthCookie,
+  internalErrorResponse,
+  badRequestResponse,
+  isSupportedProvider,
+} from '@/lib/api-helpers';
 
 export async function POST(req: Request) {
   try {
@@ -9,17 +14,11 @@ export async function POST(req: Request) {
 
     // Validate essential OAuth fields
     if (!provider || !providerAccountId) {
-      return NextResponse.json(
-        { error: 'Provider and providerAccountId are required' },
-        { status: 400 }
-      );
+      return badRequestResponse('Provider and providerAccountId are required');
     }
 
-    if (provider !== 'google' && provider !== 'facebook') {
-      return NextResponse.json(
-        { error: 'Unsupported provider' },
-        { status: 400 }
-      );
+    if (!isSupportedProvider(provider)) {
+      return badRequestResponse('Unsupported provider');
     }
 
     // Usually, you should verify the accessToken or idToken with the provider here.
@@ -39,13 +38,7 @@ export async function POST(req: Request) {
 
     const { user, token } = await AuthService.authenticateOAuth(payload);
 
-    (await cookies()).set('token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 60 * 60 * 24 * 7, // 1 week
-      path: '/',
-    });
+    await setAuthCookie(token);
 
     return NextResponse.json({
       success: true,
@@ -58,7 +51,6 @@ export async function POST(req: Request) {
       },
     });
   } catch (error) {
-    console.error('OAuth auth error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return internalErrorResponse('OAuth auth error', error);
   }
 }

@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import { AuthService } from '@/lib/auth.service';
-import { cookies } from 'next/headers';
+import { getAuthCookie, internalErrorResponse } from '@/lib/api-helpers';
 
 export async function GET() {
   try {
-    const token = (await cookies()).get('token')?.value;
+    const token = await getAuthCookie();
 
     if (!token) {
       return NextResponse.json({ user: null });
@@ -26,7 +26,6 @@ export async function GET() {
       },
     });
   } catch (error) {
-    console.error('Me error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return internalErrorResponse('Me error', error);
   }
 }

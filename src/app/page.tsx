@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Search, MapPin, Plane } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTracking } from "@/hooks/useTracking";
+import { extractAirportCode, cleanFlightNumber } from "@/lib/parse-utils";
 
 // Popular cities and airports for the autocomplete suggestions
 const POPULAR_LOCATIONS = [
@@ -34,17 +35,12 @@ export default function Home() {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (activeTab === "flightNumber" && flightNumber) {
-      // Clean up the string if they selected from datalist (e.g. "AA123 (American Airlines)" -> "AA123")
-      // Also handle cases where user manually types "LH 9411" -> "LH9411"
-      const cleanFlight = flightNumber.includes('(') 
-        ? flightNumber.split(" ")[0] 
-        : flightNumber.replace(/\s+/g, '');
+      const cleanFlight = cleanFlightNumber(flightNumber);
       trackEvent('FLIGHT_SEARCH', { type: 'flightNumber', flight: cleanFlight });
       router.push(`/flight/${cleanFlight}`);
     } else if (activeTab === "route" && origin && destination) {
-      // Extract just the city or code if they used datalist format "City (CODE)"
-      const cleanOrigin = origin.includes('(') ? origin.split('(')[1].replace(')', '').trim() : origin.trim();
-      const cleanDestination = destination.includes('(') ? destination.split('(')[1].replace(')', '').trim() : destination.trim();
+      const cleanOrigin = extractAirportCode(origin);
+      const cleanDestination = extractAirportCode(destination);
       trackEvent('FLIGHT_SEARCH', { type: 'route', origin: cleanOrigin, destination: cleanDestination });
       
       const params = new URLSearchParams({
