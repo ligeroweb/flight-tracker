@@ -22,10 +22,17 @@ export async function POST(req: Request) {
       );
     }
 
-    // Usually, you should verify the accessToken or idToken with the provider here.
-    // Example (Google):
-    // const ticket = await client.verifyIdToken({ idToken: accessToken, audience: CLIENT_ID });
-    // This is crucial for security to prevent spoofing providerAccountId.
+    if (!accessToken) {
+      return NextResponse.json(
+        { error: 'accessToken is required for OAuth verification' },
+        { status: 400 }
+      );
+    }
+
+    // TODO: Verify the accessToken with the provider before trusting providerAccountId.
+    // Without server-side verification, a client can spoof any providerAccountId.
+    // Google:  const ticket = await client.verifyIdToken({ idToken: accessToken, audience: CLIENT_ID });
+    // Facebook: fetch(`https://graph.facebook.com/me?access_token=${accessToken}`)
 
     const payload: OAuthPayload = {
       provider,
