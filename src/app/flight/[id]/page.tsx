@@ -22,6 +22,9 @@ export default function FlightStatusPage() {
   const [phone, setPhone] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [localTimes, setLocalTimes] = useState({ dep: "", arr: "" });
+  const [error, setError] = useState<string | null>(null);
+  const [weatherError, setWeatherError] = useState(false);
+  const [wikiError, setWikiError] = useState(false);
 
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,45 +49,73 @@ export default function FlightStatusPage() {
   };
 
   useEffect(() => {
-    fetch(`/api/flight?flight=${id}`)
-      .then(res => {
+    const fetchFlightData = async () => {
+      try {
+        const res = await fetch(`/api/flight?flight=${id}`);
         if (!res.ok) {
-          // If response is not ok (e.g., 404), treat as not found
-          setFlightData({ flight_status: 'not_found' });
+          if (res.status === 404) {
+            setFlightData({ flight_status: 'not_found' });
+          } else {
+            const body = await res.json().catch(() => ({}));
+            setError(body.message || `Server error (${res.status})`);
+            setFlightData({ flight_status: 'error' });
+          }
           setLoading(false);
-          return; 
+          return;
         }
-        res.json().then(data => {
-            if (data.status === 'success' && data.data.length > 0) {
-              const flight = data.data[0];
-              setFlightData(flight);
-              
-              // Fetch weather using IATA code
-              if (flight.arrival?.iata) {
-                fetch(`https://wttr.in/${flight.arrival.iata}?format=j1`)
-                  .then(wRes => wRes.json())
-                  .then(wData => setWeatherData(wData.current_condition[0]))
-                  .catch(console.error);
-              }
-    
-              // Fetch Wikipedia intro for the city based on timezone or airport
-              if (flight.arrival?.timezone && typeof flight.arrival.timezone === 'string') {
-                const cityName = flight.arrival.timezone.split('/').pop()?.replace('_', ' ') || '';
-                fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${cityName}`)
-                  .then(wRes => wRes.json())
-                  .then(wData => setWikiData(wData))
-                  .catch(console.error);
-              }
-            } else {
-                setFlightData({ flight_status: 'not_found' });
-            }
-            setLoading(false);
-        });
-      })
-      .catch(() => {
+
+        const data = await res.json();
+        if (data.status === 'success' && data.data?.length > 0) {
+          const flight = data.data[0];
+          setFlightData(flight);
+
+          // Fetch weather using IATA code
+          if (flight.arrival?.iata) {
+            fetch(`https://wttr.in/${flight.arrival.iata}?format=j1`)
+              .then(wRes => {
+                if (!wRes.ok) throw new Error(`Weather API returned ${wRes.status}`);
+                return wRes.json();
+              })
+              .then(wData => {
+                if (wData?.current_condition?.[0]) {
+                  setWeatherData(wData.current_condition[0]);
+                } else {
+                  setWeatherError(true);
+                }
+              })
+              .catch((err) => {
+                console.error('Weather fetch error:', err);
+                setWeatherError(true);
+              });
+          }
+
+          // Fetch Wikipedia intro for the city based on timezone or airport
+          if (flight.arrival?.timezone && typeof flight.arrival.timezone === 'string') {
+            const cityName = flight.arrival.timezone.split('/').pop()?.replace('_', ' ') || '';
+            fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${cityName}`)
+              .then(wRes => {
+                if (!wRes.ok) throw new Error(`Wikipedia API returned ${wRes.status}`);
+                return wRes.json();
+              })
+              .then(wData => setWikiData(wData))
+              .catch((err) => {
+                console.error('Wikipedia fetch error:', err);
+                setWikiError(true);
+              });
+          }
+        } else {
+          setFlightData({ flight_status: 'not_found' });
+        }
+      } catch (err) {
+        console.error('Flight data fetch error:', err);
+        setError(err instanceof Error ? err.message : 'Failed to load flight data');
         setFlightData({ flight_status: 'error' });
-        setLoading(false)
-    });
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchFlightData();
   }, [id]);
 
   useEffect(() => {
@@ -140,12 +171,11 @@ export default function FlightStatusPage() {
   }
 
   if (!flightData || flightData.flight_status === 'error') {
-    const errorMessage = flightData?.departure?.airport || "We couldn't retrieve live information for flight {id}. This might be due to a configuration issue with the flight data provider. Please ensure the API key is correctly set up.";
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 text-center px-4">
         <h2 className="text-2xl font-bold mb-2 text-gray-800">Error Fetching Flight Data</h2>
         <p className="text-gray-500 max-w-md">
-          {errorMessage}
+          {error || "We couldn't retrieve live information for this flight. This might be due to a configuration issue with the flight data provider."}
         </p>
       </div>
     );
@@ -304,6 +334,8 @@ export default function FlightStatusPage() {
                   <p className="text-sm text-gray-500">Humidity: {weatherData.humidity}%</p>
                 </div>
               </div>
+            ) : weatherError ? (
+              <p className="text-sm text-gray-500 italic">Weather data is temporarily unavailable.</p>
             ) : (
               <div className="animate-pulse flex space-x-4">
                 <div className="rounded-full bg-gray-200 h-12 w-12"></div>
@@ -331,6 +363,8 @@ export default function FlightStatusPage() {
               </div>
             ) : wikiData ? (
                <p className="text-sm text-gray-500 italic">No summary available for this city.</p>
+            ) : wikiError ? (
+               <p className="text-sm text-gray-500 italic">Destination info is temporarily unavailable.</p>
             ) : (
               <div className="animate-pulse space-y-3">
                 <div className="h-3 bg-gray-200 rounded w-full"></div>

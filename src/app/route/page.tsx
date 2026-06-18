@@ -14,6 +14,7 @@ function RouteSearchContent() {
   
   const [flights, setFlights] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [bookingLinks, setBookingLinks] = useState<{name: string, url: string}[]>([]);
   const [trackingId, setTrackingId] = useState<string>("");
 
@@ -22,14 +23,25 @@ function RouteSearchContent() {
     
     // Fetch Flights
     fetch(`/api/flight?origin=${origin}&destination=${destination}`)
-      .then(res => res.json())
+      .then(res => {
+        if (!res.ok && res.status !== 404) {
+          return res.json().catch(() => ({})).then(body => {
+            throw new Error(body.message || `Server error (${res.status})`);
+          });
+        }
+        return res.json();
+      })
       .then(data => {
         if (data.status === 'success') {
           setFlights(data.data || []);
         }
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch((err) => {
+        console.error('Flight fetch error:', err);
+        setError(err instanceof Error ? err.message : 'Failed to load flights');
+        setLoading(false);
+      });
 
     // Fetch Booking Links (via RapidAPI mock)
     const today = new Date().toISOString().split('T')[0];
@@ -38,14 +50,17 @@ function RouteSearchContent() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ origin, destination, date: today })
     })
-      .then(res => res.json())
+      .then(res => {
+        if (!res.ok) throw new Error(`Booking API error: ${res.status}`);
+        return res.json();
+      })
       .then(data => {
         if (data.status === 'success') {
           setBookingLinks(data?.data?.links || []);
           setTrackingId(data?.data?.trackingId || "");
         }
       })
-      .catch(console.error);
+      .catch((err) => console.error('Booking links fetch error:', err));
 
   }, [origin, destination]);
 
@@ -53,6 +68,21 @@ function RouteSearchContent() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 text-center px-4">
+        <h2 className="text-2xl font-bold mb-2 text-gray-800">Error Loading Flights</h2>
+        <p className="text-gray-500 max-w-md mb-6">{error}</p>
+        <button
+          onClick={() => router.push('/')}
+          className="bg-indigo-600 text-white font-semibold px-6 py-3 rounded-lg hover:bg-indigo-700 transition-colors"
+        >
+          Back to Search
+        </button>
       </div>
     );
   }

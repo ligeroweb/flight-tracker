@@ -11,6 +11,7 @@ export default function Feedback() {
   const [comments, setComments] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   
   const pathname = usePathname();
 
@@ -19,6 +20,7 @@ export default function Feedback() {
     if (rating === 0) return;
     
     setIsSubmitting(true);
+    setSubmitError(null);
     
     try {
       const res = await fetch('/api/feedback', {
@@ -31,20 +33,24 @@ export default function Feedback() {
         }),
       });
       
-      if (res.ok) {
-        setSubmitted(true);
-        setTimeout(() => {
-          setIsOpen(false);
-          // reset for future
-          setTimeout(() => {
-            setSubmitted(false);
-            setRating(0);
-            setComments('');
-          }, 300);
-        }, 2000);
+      if (!res.ok) {
+        throw new Error(`Server returned ${res.status}`);
       }
+
+      setSubmitted(true);
+      setTimeout(() => {
+        setIsOpen(false);
+        // reset for future
+        setTimeout(() => {
+          setSubmitted(false);
+          setRating(0);
+          setComments('');
+          setSubmitError(null);
+        }, 300);
+      }, 2000);
     } catch (error) {
       console.error('Failed to submit feedback', error);
+      setSubmitError('Something went wrong. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -130,6 +136,9 @@ export default function Feedback() {
               />
             </div>
             
+            {submitError && (
+              <p className="text-sm text-red-600 text-center">{submitError}</p>
+            )}
             <button
               type="submit"
               disabled={rating === 0 || isSubmitting}

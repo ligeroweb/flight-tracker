@@ -12,74 +12,96 @@ const getDeviceId = () => {
 };
 
 async function fetchMe(): Promise<User | null> {
-  try {
-    const res = await fetch('/api/auth/me');
-    if (res.ok) {
-      const data = await res.json();
-      return data.user;
-    }
-  } catch (error) {
-    console.error('Failed to fetch user', error);
+  const res = await fetch('/api/auth/me');
+  if (!res.ok) {
+    throw new Error(`Failed to fetch user: ${res.status}`);
   }
-  return null;
+  const data = await res.json();
+  return data.user;
 }
 
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const deviceId = getDeviceId();
 
     const authenticate = async () => {
-      let currentUser = await fetchMe();
-
-      if (!currentUser) {
-        try {
-          const res = await fetch('/api/auth/device', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ deviceId }),
-          });
-          if (res.ok) {
-            const data = await res.json();
-            currentUser = data.user;
-          }
-        } catch (error) {
-          console.error('Device authentication failed', error);
+      try {
+        const currentUser = await fetchMe();
+        if (currentUser) {
+          setUser(currentUser);
+          setLoading(false);
+          return;
         }
+      } catch (err) {
+        console.error('Failed to fetch current user:', err);
       }
-      
-      setUser(currentUser);
-      setLoading(false);
+
+      try {
+        const res = await fetch('/api/auth/device', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ deviceId }),
+        });
+        if (!res.ok) {
+          throw new Error(`Device authentication failed: ${res.status}`);
+        }
+        const data = await res.json();
+        setUser(data.user);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Authentication failed';
+        console.error('Device authentication failed:', err);
+        setError(message);
+      } finally {
+        setLoading(false);
+      }
     };
 
     authenticate();
   }, []);
 
-  const login = useCallback(async (provider: 'google' | 'facebook', data: any) => {
-    const res = await fetch('/api/auth/oauth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...data, provider }),
-    });
+  const login = useCallback(async (provider: 'google' | 'facebook', data: Record<string, unknown>) => {
+    setError(null);
+    try {
+      const res = await fetch('/api/auth/oauth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...data, provider }),
+      });
 
-    if (res.ok) {
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || `OAuth login failed: ${res.status}`);
+      }
+
       const { user: loggedInUser } = await res.json();
       setUser(loggedInUser);
-    } else {
-      console.error('OAuth login failed');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Login failed';
+      console.error('OAuth login failed:', err);
+      setError(message);
+      throw err;
     }
   }, []);
 
   const logout = useCallback(async () => {
+    setError(null);
     try {
-      await fetch('/api/auth/logout', { method: 'POST' });
+      const res = await fetch('/api/auth/logout', { method: 'POST' });
+      if (!res.ok) {
+        throw new Error(`Logout failed: ${res.status}`);
+      }
       setUser(null);
-    } catch (error) {
-      console.error('Logout failed', error);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Logout failed';
+      console.error('Logout failed:', err);
+      setError(message);
+      throw err;
     }
   }, []);
 
-  return { user, loading, login, logout };
+  return { user, loading, error, login, logout };
 }
