@@ -30,8 +30,15 @@ export async function POST(req: Request) {
       );
     }
 
-    // Security best practice: Verify token here with provider!
-    // Never trust the client-provided providerAccountId blindly.
+    if (!accessToken) {
+      return NextResponse.json(
+        { error: 'accessToken is required for OAuth verification' },
+        { status: 400 }
+      );
+    }
+
+    // TODO: Verify the accessToken with the provider before trusting providerAccountId.
+    // Without server-side verification, a client can spoof any providerAccountId.
 
     const payload: OAuthPayload = {
       provider,

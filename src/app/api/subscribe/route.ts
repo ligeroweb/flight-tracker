@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
 import twilio from 'twilio';
 import sgMail from '@sendgrid/mail';
+import { prisma } from '@/lib/prisma';
 
-const prisma = new PrismaClient();
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_RE = /^\+?[1-9]\d{6,14}$/;
+const FLIGHT_ID_RE = /^[A-Za-z0-9\-]{1,20}$/;
 
 // Initialize APIs if keys are available
 if (process.env.SENDGRID_API_KEY) {
@@ -20,6 +22,18 @@ export async function POST(request: Request) {
 
     if (!flightId || (!email && !phone)) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    }
+
+    if (!FLIGHT_ID_RE.test(flightId)) {
+      return NextResponse.json({ error: 'Invalid flight ID format' }, { status: 400 });
+    }
+
+    if (email && !EMAIL_RE.test(email)) {
+      return NextResponse.json({ error: 'Invalid email format' }, { status: 400 });
+    }
+
+    if (phone && !PHONE_RE.test(phone.replace(/[\s()-]/g, ''))) {
+      return NextResponse.json({ error: 'Invalid phone number format' }, { status: 400 });
     }
 
     // Save to Database

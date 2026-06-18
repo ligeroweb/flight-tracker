@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
           {
             key: 'Content-Security-Policy',
             // Update 'https://pagead2.googlesyndication.com' to your specific ad provider
-            value: "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://pagead2.googlesyndication.com https://adservice.google.com;",
+            value: "script-src 'self' 'unsafe-inline' https://pagead2.googlesyndication.com https://adservice.google.com;",
           },
         ],
       },

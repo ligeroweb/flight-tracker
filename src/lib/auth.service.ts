@@ -1,12 +1,19 @@
-import { PrismaClient, User } from '@prisma/client';
+import { User } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
+import { prisma } from '@/lib/prisma';
 
-// TODO: Replace with a secure secret from environment variables
-const JWT_SECRET = process.env.JWT_SECRET || 'your-super-secret-key';
-
-const prisma = new PrismaClient();
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error(
+      'JWT_SECRET environment variable is not set. ' +
+      'Refusing to start with an insecure default.'
+    );
+  }
+  return secret;
+}
 
 export interface OAuthPayload {
   provider: 'google' | 'facebook';
@@ -37,7 +44,7 @@ export class AuthService {
    * Generates a JWT for a given user ID.
    */
   static generateAuthToken(userId: string): string {
-    return jwt.sign({ userId }, JWT_SECRET, { expiresIn: '7d' });
+    return jwt.sign({ userId }, getJwtSecret(), { expiresIn: '7d' });
   }
 
   /**
@@ -45,7 +52,7 @@ export class AuthService {
    */
   static verifyAuthToken(token: string): { userId: string } | null {
     try {
-      return jwt.verify(token, JWT_SECRET) as { userId: string };
+      return jwt.verify(token, getJwtSecret()) as { userId: string };
     } catch (error) {
       console.error('Invalid auth token:', error);
       return null;
