@@ -6,6 +6,7 @@ import { Plane, MapPin, Share2, Bell, Clock, CloudRain, Sun, Compass, Navigation
 import { format } from "date-fns";
 import { useTracking } from "@/hooks/useTracking";
 import AdBanner from "@/components/AdBanner";
+import LoadingSpinner from "@/components/LoadingSpinner";
 
 export default function FlightStatusPage() {
   const params = useParams();
@@ -132,11 +133,7 @@ export default function FlightStatusPage() {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
-      </div>
-    );
+    return <LoadingSpinner />;
   }
 
   if (!flightData || flightData.flight_status === 'error') {

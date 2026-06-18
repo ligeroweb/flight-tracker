@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { AuthService, OAuthPayload } from '@/lib/auth.service';
-import { cookies } from 'next/headers';
+import {
+  setAuthCookie,
+  internalErrorResponse,
+  badRequestResponse,
+  isSupportedProvider,
+} from '@/lib/api-helpers';
 
 export async function POST(req: Request) {
   try {
@@ -17,17 +22,11 @@ export async function POST(req: Request) {
     } = body;
 
     if (!anonymousUserId || !provider || !providerAccountId) {
-      return NextResponse.json(
-        { error: 'anonymousUserId, provider, and providerAccountId are required' },
-        { status: 400 }
-      );
+      return badRequestResponse('anonymousUserId, provider, and providerAccountId are required');
     }
 
-    if (provider !== 'google' && provider !== 'facebook') {
-      return NextResponse.json(
-        { error: 'Unsupported provider' },
-        { status: 400 }
-      );
+    if (!isSupportedProvider(provider)) {
+      return badRequestResponse('Unsupported provider');
     }
 
     // Security best practice: Verify token here with provider!
@@ -45,13 +44,7 @@ export async function POST(req: Request) {
 
     const { user, token } = await AuthService.linkAnonymousAccountToOAuth(anonymousUserId, payload);
 
-    (await cookies()).set('token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 60 * 60 * 24 * 7, // 1 week
-      path: '/',
-    });
+    await setAuthCookie(token);
 
     return NextResponse.json({
       success: true,
@@ -65,11 +58,10 @@ export async function POST(req: Request) {
     });
   } catch (error: unknown) {
     console.error('Account link error:', error);
-    // Determine if it is a known error vs internal 500
     if (error instanceof Error && (error.message.includes('not an anonymous user') || error.message.includes('already linked'))) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return badRequestResponse(error.message);
     }
 
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return internalErrorResponse('Account link error', error);
   }
 }

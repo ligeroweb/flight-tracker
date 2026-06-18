@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { AuthService } from '@/lib/auth.service';
-import { cookies } from 'next/headers';
+import { setAuthCookie, internalErrorResponse, badRequestResponse } from '@/lib/api-helpers';
 
 export async function POST(req: Request) {
   try {
@@ -8,18 +8,12 @@ export async function POST(req: Request) {
     const { deviceId } = body;
 
     if (!deviceId || typeof deviceId !== 'string') {
-      return NextResponse.json({ error: 'Device ID is required' }, { status: 400 });
+      return badRequestResponse('Device ID is required');
     }
 
     const { user, token } = await AuthService.authenticateDevice(deviceId);
 
-    (await cookies()).set('token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 60 * 60 * 24 * 7, // 1 week
-      path: '/',
-    });
+    await setAuthCookie(token);
 
     return NextResponse.json({
       success: true,
@@ -31,7 +25,6 @@ export async function POST(req: Request) {
       },
     });
   } catch (error) {
-    console.error('Device auth error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return internalErrorResponse('Device auth error', error);
   }
 }

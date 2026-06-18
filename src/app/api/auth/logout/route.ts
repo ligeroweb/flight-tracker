@@ -1,19 +1,12 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { clearAuthCookie, internalErrorResponse } from '@/lib/api-helpers';
 
 export async function POST() {
   try {
-    (await cookies()).set('token', '', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: -1,
-      path: '/',
-    });
+    await clearAuthCookie();
 
     return NextResponse.json({ success: true, message: 'Logged out successfully' });
   } catch (error) {
-    console.error('Logout error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return internalErrorResponse('Logout error', error);
   }
 }

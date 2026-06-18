@@ -4,6 +4,7 @@ import { useEffect, useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Plane, ArrowRight, Map, ExternalLink, Globe } from "lucide-react";
 import { useTracking } from "@/hooks/useTracking";
+import LoadingSpinner from "@/components/LoadingSpinner";
 
 function RouteSearchContent() {
   const searchParams = useSearchParams();
@@ -50,11 +51,7 @@ function RouteSearchContent() {
   }, [origin, destination]);
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
-      </div>
-    );
+    return <LoadingSpinner />;
   }
 
   const commonHubs = ["DXB (Dubai)", "LHR (London)", "FRA (Frankfurt)", "CDG (Paris)", "IST (Istanbul)", "DOH (Doha)"];
@@ -192,11 +189,7 @@ function RouteSearchContent() {
 
 export default function RouteSearchPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
-      </div>
-    }>
+    <Suspense fallback={<LoadingSpinner />}>
       <RouteSearchContent />
     </Suspense>
   );

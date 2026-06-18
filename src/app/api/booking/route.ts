@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
+import { badRequestResponse, internalErrorResponse } from '@/lib/api-helpers';
 
 export async function POST(request: Request) {
   try {
     const { origin, destination, date } = await request.json();
     
     if (!origin || !destination) {
-      return NextResponse.json({ error: 'Missing required parameters' }, { status: 400 });
+      return badRequestResponse('Missing required parameters');
     }
 
     // Default to today's date if date is not provided or is invalid
@@ -45,7 +46,6 @@ export async function POST(request: Request) {
     });
 
   } catch (error) {
-    console.error('Booking API Error:', error);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    return internalErrorResponse('Booking API Error', error);
   }
 }
